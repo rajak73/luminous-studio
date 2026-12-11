@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Service = require('../models/Service');
 const { protect } = require('../middleware/auth');
+const { sendError } = require('../utils/http');
 const { upload } = require('../middleware/upload');
 
 // GET /api/services - public
@@ -10,7 +11,7 @@ router.get('/', async (req, res) => {
     const services = await Service.find({ isActive: true }).sort({ price: 1 });
     res.json(services);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -20,7 +21,7 @@ router.get('/all', protect, async (req, res) => {
     const services = await Service.find().sort({ price: 1 });
     res.json(services);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -31,7 +32,7 @@ router.get('/:id', async (req, res) => {
     if (!service) return res.status(404).json({ message: 'Service not found' });
     res.json(service);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -56,7 +57,7 @@ router.post('/', protect, upload.single('imageFile'), async (req, res) => {
     await service.save();
     res.status(201).json(service);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -84,7 +85,7 @@ router.put('/:id', protect, upload.single('imageFile'), async (req, res) => {
     if (!service) return res.status(404).json({ message: 'Service not found' });
     res.json(service);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -95,7 +96,7 @@ router.delete('/:id', protect, async (req, res) => {
     if (!service) return res.status(404).json({ message: 'Service not found' });
     res.json({ message: 'Service deleted' });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 

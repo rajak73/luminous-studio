@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Portfolio = require('../models/Portfolio');
 const { protect } = require('../middleware/auth');
+const { sendError } = require('../utils/http');
 const { upload } = require('../middleware/upload');
 
 // GET /api/portfolio - public
@@ -14,7 +15,7 @@ router.get('/', async (req, res) => {
     const images = await Portfolio.find(filter).sort({ order: 1, createdAt: -1 });
     res.json(images);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -48,7 +49,7 @@ router.post('/', protect, upload.single('image'), async (req, res) => {
     await portfolio.save();
     res.status(201).json(portfolio);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -75,7 +76,7 @@ router.put('/:id', protect, upload.single('image'), async (req, res) => {
     if (!portfolio) return res.status(404).json({ message: 'Portfolio item not found' });
     res.json(portfolio);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -90,7 +91,7 @@ router.patch('/:id/featured', protect, async (req, res) => {
     
     res.json(portfolio);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -102,7 +103,7 @@ router.delete('/:id', protect, async (req, res) => {
     // Note: in a production app, we would also delete the file from the uploads directory here
     res.json({ message: 'Portfolio item deleted' });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
