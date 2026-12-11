@@ -2,7 +2,11 @@ const express = require('express');
 const router = express.Router();
 const nodemailer = require('nodemailer');
 const Booking = require('../models/Booking');
+const Service = require('../models/Service');
 const { protect } = require('../middleware/auth');
+const { bookingRateLimiter } = require('../middleware/rateLimit');
+const { buildBookingData, BOOKING_STATUSES } = require('../utils/booking');
+const { sendError, escapeHtml } = require('../utils/http');
 
 const createTransporter = () => {
   if (!process.env.SMTP_USER || process.env.SMTP_USER === 'your_email@gmail.com') {
@@ -23,7 +27,9 @@ const sendConfirmationEmail = async (booking) => {
       console.log('SMTP not configured. Email skipped.');
       return;
     }
-    const servicesList = booking.services.map(s => `• ${s.name} — ₹${s.price.toLocaleString('en-IN')}`).join('\n');
+    const servicesList = booking.services
+      .map(s => `• ${escapeHtml(s.name)} — ₹${Number(s.price || 0).toLocaleString('en-IN')}`)
+      .join('\n');
     await transporter.sendMail({
       from: process.env.SMTP_USER,
       to: booking.email,
@@ -32,14 +38,14 @@ const sendConfirmationEmail = async (booking) => {
         <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#0d0d0d;color:#f5f0e8;padding:32px;border-radius:12px;">
           <h1 style="color:#c9a84c;font-size:28px;margin-bottom:8px;">Luminos Studio</h1>
           <h2 style="color:#f5f0e8;font-weight:normal;">Booking Received!</h2>
-          <p>Dear <strong>${booking.customerName}</strong>,</p>
+          <p>Dear <strong>${escapeHtml(booking.customerName)}</strong>,</p>
           <p>Thank you for choosing Luminos Studio. We have received your booking and will confirm shortly.</p>
           <div style="background:#1a1a1a;padding:20px;border-radius:8px;margin:20px 0;border-left:4px solid #c9a84c;">
             <p><strong>Reference:</strong> ${booking._id}</p>
             <p><strong>Event Date:</strong> ${new Date(booking.eventDate).toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
             <p><strong>Services Booked:</strong></p>
             <pre style="color:#c9a84c;font-family:Arial;">${servicesList}</pre>
-            <p><strong>Total Amount:</strong> ₹${booking.totalAmount.toLocaleString('en-IN')}</p>
+            <p><strong>Total Amount:</strong> ₹${Number(booking.totalAmount || 0).toLocaleString('en-IN')}</p>
           </div>
           <p>Our team will contact you within 24 hours to confirm details.</p>
         </div>
@@ -51,10 +57,12 @@ const sendConfirmationEmail = async (booking) => {
 };
 
 // POST /api/bookings - public
-router.post('/', async (req, res) => {
+router.post('/', bookingRateLimiter, async (req, res) => {
   try {
-    // Allow booking without specific services for general inquiries
-    const booking = new Booking(req.body);
+    // Allow booking without specific services for general inquiries.
+    // Fields are whitelisted; prices/total come from the Service collection
+    // and status always starts as "New" (clients can no longer set them).
+    const booking = new Booking(await buildBookingData(req.body, Service));
     await booking.save();
     
     // Don't wait for email, send response immediately
@@ -62,7 +70,7 @@ router.post('/', async (req, res) => {
     
     res.status(201).json({ message: 'Booking submitted successfully', booking });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -73,7 +81,7 @@ router.get('/booked-dates', async (req, res) => {
     const dates = bookings.map(b => b.eventDate.toISOString().split('T')[0]);
     res.json(dates);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -81,11 +89,11 @@ router.get('/booked-dates', async (req, res) => {
 router.get('/', protect, async (req, res) => {
   try {
     const filter = {};
-    if (req.query.status) filter.status = req.query.status;
+    if (typeof req.query.status === 'string') filter.status = req.query.status;
     const bookings = await Booking.find(filter).sort({ createdAt: -1 });
     res.json(bookings);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -97,7 +105,7 @@ router.get('/stats', protect, async (req, res) => {
     const confirmed = await Booking.countDocuments({ status: 'Confirmed' });
     res.json({ total, pending, confirmed });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -105,11 +113,14 @@ router.get('/stats', protect, async (req, res) => {
 router.put('/:id/status', protect, async (req, res) => {
   try {
     const { status } = req.body;
-    const booking = await Booking.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    if (!BOOKING_STATUSES.includes(status)) {
+      return res.status(400).json({ message: 'Invalid booking status' });
+    }
+    const booking = await Booking.findByIdAndUpdate(req.params.id, { status }, { new: true, runValidators: true });
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
     res.json(booking);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -120,7 +131,7 @@ router.delete('/:id', protect, async (req, res) => {
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
     res.json({ message: 'Booking deleted' });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
