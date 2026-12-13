@@ -72,7 +72,7 @@ router.put('/:id', protect, upload.single('image'), async (req, res) => {
     if (updateData.isActive === 'true') updateData.isActive = true;
     if (updateData.isActive === 'false') updateData.isActive = false;
 
-    const portfolio = await Portfolio.findByIdAndUpdate(req.params.id, updateData, { new: true });
+    const portfolio = await Portfolio.findByIdAndUpdate(req.params.id, updateData, { returnDocument: 'after' });
     if (!portfolio) return res.status(404).json({ message: 'Portfolio item not found' });
     res.json(portfolio);
   } catch (err) {

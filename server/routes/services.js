@@ -81,7 +81,7 @@ router.put('/:id', protect, upload.single('imageFile'), async (req, res) => {
     if (serviceData.isActive === 'true') serviceData.isActive = true;
     if (serviceData.isActive === 'false') serviceData.isActive = false;
 
-    const service = await Service.findByIdAndUpdate(req.params.id, serviceData, { new: true, runValidators: true });
+    const service = await Service.findByIdAndUpdate(req.params.id, serviceData, { returnDocument: 'after', runValidators: true });
     if (!service) return res.status(404).json({ message: 'Service not found' });
     res.json(service);
   } catch (err) {

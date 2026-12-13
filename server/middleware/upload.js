@@ -1,7 +1,7 @@
 const multer = require('multer');
 const path = require('path');
 const cloudinary = require('cloudinary').v2;
-const { CloudinaryStorage } = require('multer-storage-cloudinary');
+const { CloudinaryStorage } = require('../utils/cloudinaryStorage');
 
 // Only raster images are accepted (SVG/HTML could carry scripts).
 const ALLOWED_IMAGE_TYPES = {
@@ -33,10 +33,8 @@ if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && proce
 
   storage = new CloudinaryStorage({
     cloudinary: cloudinary,
-    params: {
-      folder: 'luminosbook',
-      allowed_formats: ['jpg', 'jpeg', 'png', 'webp']
-    }
+    folder: 'luminosbook',
+    allowedFormats: ['jpg', 'jpeg', 'png', 'webp']
   });
   console.log('☁️  Cloudinary storage configured for uploads');
 } else {

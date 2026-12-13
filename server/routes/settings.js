@@ -40,7 +40,7 @@ router.put('/', protect, async (req, res) => {
       settings = new SiteSettings(allowedUpdates);
       await settings.save();
     } else {
-      settings = await SiteSettings.findByIdAndUpdate(settings._id, allowedUpdates, { new: true });
+      settings = await SiteSettings.findByIdAndUpdate(settings._id, allowedUpdates, { returnDocument: 'after' });
     }
     res.json(settings);
   } catch (err) {

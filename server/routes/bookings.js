@@ -116,7 +116,7 @@ router.put('/:id/status', protect, async (req, res) => {
     if (!BOOKING_STATUSES.includes(status)) {
       return res.status(400).json({ message: 'Invalid booking status' });
     }
-    const booking = await Booking.findByIdAndUpdate(req.params.id, { status }, { new: true, runValidators: true });
+    const booking = await Booking.findByIdAndUpdate(req.params.id, { status }, { returnDocument: 'after', runValidators: true });
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
     res.json(booking);
   } catch (err) {
