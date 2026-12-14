@@ -25,18 +25,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (email, password, phone, fullName) => {
-    setLoading(true);
-    try {
-      await api.post('/auth/register', { email, password, phone, fullName });
-      return { success: true };
-    } catch (err) {
-      return { success: false, message: err.response?.data?.message || 'Registration failed' };
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const updateUser = (newEmail, newToken) => {
     localStorage.setItem('luminosToken', newToken);
     localStorage.setItem('luminosUser', JSON.stringify({ email: newEmail, role: user?.role }));
@@ -65,7 +53,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, updateUser, loading, isAdmin: user?.role === 'admin', isCustomer: user?.role === 'customer' }}>
+    <AuthContext.Provider value={{ user, login, logout, updateUser, loading, isAdmin: user?.role === 'admin', isCustomer: user?.role === 'customer' }}>
       {children}
     </AuthContext.Provider>
   );

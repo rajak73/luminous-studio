@@ -30,15 +30,19 @@ const seedDatabase = async () => {
     // 1. Seed Admin
     const adminExists = await Admin.findOne();
     if (!adminExists) {
-      const adminEmail = process.env.ADMIN_EMAIL || 'admin@luminosstudio.com';
-      const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@123';
+      const adminEmail = process.env.ADMIN_EMAIL;
+      const adminPassword = process.env.ADMIN_PASSWORD;
+      // No built-in default password: it would be public in this repository.
+      if (!adminEmail || !adminPassword || adminPassword.length < 12 || adminPassword === 'Admin@123') {
+        throw new Error('Set ADMIN_EMAIL and a strong ADMIN_PASSWORD (12+ characters) in server/.env before seeding the admin.');
+      }
       const admin = new Admin({
         email: adminEmail,
         password: adminPassword,
         role: 'admin'
       });
       await admin.save();
-      console.log(`✅ Default admin created: ${adminEmail}`);
+      console.log(`✅ Admin created: ${adminEmail}`);
     } else {
       console.log('⏩ Admin already exists. Skipping...');
     }

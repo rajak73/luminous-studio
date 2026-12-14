@@ -5,7 +5,17 @@ const mongoose = require('mongoose');
 const path = require('path');
 const fs = require('fs');
 
+// Fail fast: without a JWT secret admin tokens could not be verified safely.
+if (!process.env.JWT_SECRET) {
+  console.error('❌ JWT_SECRET is not set. Refusing to start.');
+  process.exit(1);
+}
+
 const app = express();
+// Behind Render/Railway/Heroku-style proxies, use the client IP for rate limiting.
+const trustProxy = process.env.TRUST_PROXY;
+app.set('trust proxy', !trustProxy ? 1 : /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === 'true' ? true : trustProxy === 'false' ? false : trustProxy);
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 5002;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/luminosbook';
 
@@ -31,7 +41,10 @@ app.use('/uploads', express.static(uploadsDir));
 // Database connection
 mongoose.connect(MONGODB_URI)
   .then(() => console.log('✅ Connected to MongoDB'))
-  .catch(err => console.error('❌ MongoDB connection error:', err));
+  .catch(err => {
+    console.error('❌ MongoDB connection error:', err.message);
+    process.exit(1);
+  });
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));
@@ -59,6 +72,17 @@ app.post('/api/upload/image', protect, upload.single('image'), (req, res) => {
 // Health check
 app.get('/', (req, res) => res.send('LuminosBook API is running'));
 app.get('/api/health', (req, res) => res.json({ success: true, message: 'LuminosBook API running' }));
+
+// JSON error handler (upload rejections, oversized files, unexpected errors)
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err.name === 'MulterError') {
+    return res.status(400).json({ message: err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 10 MB)' : err.message });
+  }
+  const status = err.status && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error(err);
+  res.status(status).json({ message: status === 500 ? 'Server error' : err.message });
+});
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);

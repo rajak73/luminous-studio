@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const SiteSettings = require('../models/SiteSettings');
 const { protect } = require('../middleware/auth');
+const { sendError } = require('../utils/http');
 
 // GET /api/settings - public
 router.get('/', async (req, res) => {
@@ -12,7 +13,7 @@ router.get('/', async (req, res) => {
     }
     res.json(settings);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
@@ -39,11 +40,11 @@ router.put('/', protect, async (req, res) => {
       settings = new SiteSettings(allowedUpdates);
       await settings.save();
     } else {
-      settings = await SiteSettings.findByIdAndUpdate(settings._id, allowedUpdates, { new: true });
+      settings = await SiteSettings.findByIdAndUpdate(settings._id, allowedUpdates, { returnDocument: 'after' });
     }
     res.json(settings);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    sendError(res, err);
   }
 });
 
