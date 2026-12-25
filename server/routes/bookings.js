@@ -3,6 +3,7 @@ const router = express.Router();
 const nodemailer = require('nodemailer');
 const Booking = require('../models/Booking');
 const Service = require('../models/Service');
+const SiteSettings = require('../models/SiteSettings');
 const { protect } = require('../middleware/auth');
 const { bookingRateLimiter } = require('../middleware/rateLimit');
 const { buildBookingData, BOOKING_STATUSES } = require('../utils/booking');
@@ -20,41 +21,59 @@ const createTransporter = () => {
   });
 };
 
-const sendConfirmationEmail = async (booking) => {
-  try {
-    const transporter = createTransporter();
-    if (!transporter) {
-      console.log('SMTP not configured. Email skipped.');
-      return;
-    }
-    const servicesList = booking.services
-      .map(s => `• ${escapeHtml(s.name)} — ₹${Number(s.price || 0).toLocaleString('en-IN')}`)
-      .join('\n');
-    await transporter.sendMail({
-      from: process.env.SMTP_USER,
-      to: booking.email,
-      subject: `Booking Confirmed — Ref: ${booking._id} | Luminos Studio`,
-      html: `
-        <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#0d0d0d;color:#f5f0e8;padding:32px;border-radius:12px;">
-          <h1 style="color:#c9a84c;font-size:28px;margin-bottom:8px;">Luminos Studio</h1>
-          <h2 style="color:#f5f0e8;font-weight:normal;">Booking Received!</h2>
-          <p>Dear <strong>${escapeHtml(booking.customerName)}</strong>,</p>
-          <p>Thank you for choosing Luminos Studio. We have received your booking and will confirm shortly.</p>
-          <div style="background:#1a1a1a;padding:20px;border-radius:8px;margin:20px 0;border-left:4px solid #c9a84c;">
-            <p><strong>Reference:</strong> ${booking._id}</p>
-            <p><strong>Event Date:</strong> ${new Date(booking.eventDate).toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
-            <p><strong>Services Booked:</strong></p>
-            <pre style="color:#c9a84c;font-family:Arial;">${servicesList}</pre>
-            <p><strong>Total Amount:</strong> ₹${Number(booking.totalAmount || 0).toLocaleString('en-IN')}</p>
-          </div>
-          <p>Our team will contact you within 24 hours to confirm details.</p>
+const formatDate = (date) =>
+  new Date(date).toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+const servicesHtml = (booking) =>
+  booking.services.map(s => `• ${escapeHtml(s.name)} — ₹${Number(s.price || 0).toLocaleString('en-IN')}`).join('\n') || 'None selected';
+
+// Tells the customer their request arrived. It is not a confirmation: the
+// studio confirms the date after talking to them.
+const sendRequestReceivedEmail = (transporter, booking) =>
+  transporter.sendMail({
+    from: process.env.SMTP_USER,
+    to: booking.email,
+    subject: `Booking request received — Ref: ${booking.bookingReference} | Luminos Studio`,
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#0d0d0d;color:#f5f0e8;padding:32px;border-radius:12px;">
+        <h1 style="color:#c9a84c;font-size:28px;margin-bottom:8px;">Luminos Studio</h1>
+        <h2 style="color:#f5f0e8;font-weight:normal;">Booking Request Received</h2>
+        <p>Dear <strong>${escapeHtml(booking.customerName)}</strong>,</p>
+        <p>Thank you for choosing Luminos Studio. We have received your request and will confirm your date shortly.</p>
+        <div style="background:#1a1a1a;padding:20px;border-radius:8px;margin:20px 0;border-left:4px solid #c9a84c;">
+          <p><strong>Reference:</strong> ${booking.bookingReference}</p>
+          <p><strong>Event Date:</strong> ${formatDate(booking.eventDate)}</p>
+          <p><strong>Services:</strong></p>
+          <pre style="color:#c9a84c;font-family:Arial;">${servicesHtml(booking)}</pre>
+          <p><strong>Total Amount:</strong> ₹${Number(booking.totalAmount || 0).toLocaleString('en-IN')}</p>
         </div>
-      `
-    });
-  } catch (err) {
-    console.error('Email error:', err.message);
-  }
+        <p>Our team will contact you within 24 hours to confirm details.</p>
+      </div>
+    `
+  });
+
+// Alerts the studio (Settings → admin email, else ADMIN_EMAIL) about a new request.
+const sendStudioAlert = async (transporter, booking) => {
+  const settings = await SiteSettings.findOne().lean();
+  const to = settings?.adminEmail || process.env.ADMIN_EMAIL;
+  if (!to) return;
+  await transporter.sendMail({
+    from: process.env.SMTP_USER,
+    to,
+    subject: `New booking request ${booking.bookingReference} — ${booking.customerName.replace(/[\r\n]+/g, ' ')}`,
+    html: `
+      <p><strong>${escapeHtml(booking.customerName)}</strong> · ${escapeHtml(booking.phone)} · ${escapeHtml(booking.email)}</p>
+      <p><strong>Event:</strong> ${formatDate(booking.eventDate)} ${escapeHtml(booking.eventType)}</p>
+      <pre style="font-family:Arial;">${servicesHtml(booking)}</pre>
+      <p><strong>Total:</strong> ₹${Number(booking.totalAmount || 0).toLocaleString('en-IN')}</p>
+      ${booking.notes ? `<p><strong>Notes:</strong> ${escapeHtml(booking.notes)}</p>` : ''}
+    `
+  });
 };
+
+const sendBookingEmails = (transporter, booking) =>
+  Promise.allSettled([sendRequestReceivedEmail(transporter, booking), sendStudioAlert(transporter, booking)])
+    .then(results => results.forEach(r => r.status === 'rejected' && console.error('Email error:', r.reason?.message)));
 
 // POST /api/bookings - public
 router.post('/', bookingRateLimiter, async (req, res) => {
@@ -64,11 +83,13 @@ router.post('/', bookingRateLimiter, async (req, res) => {
     // and status always starts as "New" (clients can no longer set them).
     const booking = new Booking(await buildBookingData(req.body, Service));
     await booking.save();
-    
-    // Don't wait for email, send response immediately
-    sendConfirmationEmail(booking).catch(console.error);
-    
-    res.status(201).json({ message: 'Booking submitted successfully', booking });
+
+    // Reply first; the emails go out in the background.
+    const transporter = createTransporter();
+    if (transporter) sendBookingEmails(transporter, booking);
+    else console.log('SMTP not configured. Emails skipped.');
+
+    res.status(201).json({ message: 'Booking request received', booking, emailQueued: Boolean(transporter) });
   } catch (err) {
     sendError(res, err);
   }
