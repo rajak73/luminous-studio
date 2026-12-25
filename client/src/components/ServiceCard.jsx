@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { FiCheck, FiShoppingCart, FiStar, FiMessageCircle } from 'react-icons/fi';
+import { useNavigate } from 'react-router-dom';
+import { FiCalendar, FiCheck, FiShoppingCart, FiStar, FiMessageCircle } from 'react-icons/fi';
 import { useCart } from '../context/CartContext';
 import './ServiceCard.css';
 
@@ -16,7 +16,13 @@ const formatPrice = (price) =>
 
 const ServiceCard = ({ service, whatsappNumber }) => {
   const { addItem, items } = useCart();
+  const navigate = useNavigate();
   const inCart = items.some((i) => i._id === service._id);
+
+  const bookNow = () => {
+    if (!inCart) addItem(service);
+    navigate('/booking');
+  };
   const cardImg = service.imageUrl || defaultImages[service.category] || defaultImages.other;
 
   return (
@@ -53,8 +59,13 @@ const ServiceCard = ({ service, whatsappNumber }) => {
           </div>
         )}
 
+        <button className="btn btn-primary btn-full service-card__cta" onClick={bookNow} id={`book-now-${service._id}`}>
+          <FiCalendar size={15} /> Book This Package
+        </button>
+
         <button
-          className={`btn ${inCart ? 'btn-secondary' : 'btn-primary'} btn-full service-card__cta`}
+          className="btn btn-secondary btn-full service-card__cta"
+          style={{ marginTop: '12px' }}
           onClick={() => addItem(service)}
           disabled={inCart}
           id={`add-to-cart-${service._id}`}

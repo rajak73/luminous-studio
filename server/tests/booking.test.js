@@ -88,3 +88,23 @@ describe('buildBookingData', () => {
     }
   });
 });
+
+describe('Booking reference', () => {
+  const Booking = require('../models/Booking');
+
+  test('every new booking gets a readable reference before it is saved', async () => {
+    const booking = new Booking({ ...baseBody, services: [], totalAmount: 0 });
+    await booking.validate();
+    assert.match(booking.bookingReference, /^LUM-\d{6}-[0-9A-Z]{4}$/);
+  });
+
+  test('keeps an existing reference', async () => {
+    const booking = new Booking({ ...baseBody, services: [], totalAmount: 0, bookingReference: 'LUM-261225-AB12' });
+    await booking.validate();
+    assert.equal(booking.bookingReference, 'LUM-261225-AB12');
+  });
+
+  test('reference encodes the booking date', () => {
+    assert.match(Booking.newBookingReference(new Date('2026-12-25T10:00:00Z')), /^LUM-261225-/);
+  });
+});
