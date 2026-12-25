@@ -3,7 +3,8 @@ import { FiTrash2, FiFilter } from 'react-icons/fi';
 import api from '../../api';
 import { toast } from 'react-toastify';
 
-const statuses = ['all', 'pending', 'confirmed', 'cancelled'];
+// Filter tabs; values must match BOOKING_STATUSES in server/utils/booking.js.
+const statuses = ['all', 'New', 'Confirmed', 'Cancelled'];
 
 const BookingManager = () => {
   const [bookings, setBookings] = useState([]);
@@ -17,7 +18,9 @@ const BookingManager = () => {
     api.get(`/bookings${params}`).then(({ data }) => setBookings(data)).finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    api.get('/bookings').then(({ data }) => setBookings(data)).finally(() => setLoading(false));
+  }, []);
 
   const handleFilter = (s) => { setActiveStatus(s); load(s); };
 
@@ -94,7 +97,7 @@ const BookingManager = () => {
             <tbody>
               {filtered.map(b => (
                 <tr key={b._id}>
-                  <td><span className="text-gold" style={{fontFamily:'var(--font-heading)',fontSize:'0.95rem'}}>{b.bookingReference}</span></td>
+                  <td><span className="text-gold" style={{fontFamily:'var(--font-heading)',fontSize:'0.95rem'}}>{b.bookingReference || '—'}</span></td>
                   <td>
                     <div className="admin-table__service-name">{b.customerName}</div>
                     <div className="admin-table__service-desc">{b.email} · {b.phone}</div>
@@ -107,17 +110,17 @@ const BookingManager = () => {
                   </td>
                   <td className="text-gold font-heading">₹{(b.totalAmount || 0).toLocaleString('en-IN')}</td>
                   <td>
-                    <span className={`status-badge status-${b.status}`}>
+                    <span className={`status-badge status-${b.status.toLowerCase()}`}>
                       {b.status}
                     </span>
                   </td>
                   <td>
                     <div className="flex gap-sm flex-wrap">
-                      {b.status !== 'confirmed' && (
-                        <button className="btn btn-sm" style={{background:'rgba(82,192,122,0.15)',color:'var(--success)',border:'1px solid var(--success)'}} onClick={() => updateStatus(b._id, 'confirmed')} id={`confirm-${b._id}`}>Confirm</button>
+                      {b.status !== 'Confirmed' && (
+                        <button className="btn btn-sm" style={{background:'rgba(82,192,122,0.15)',color:'var(--success)',border:'1px solid var(--success)'}} onClick={() => updateStatus(b._id, 'Confirmed')} id={`confirm-${b._id}`}>Confirm</button>
                       )}
-                      {b.status !== 'cancelled' && (
-                        <button className="btn btn-sm" style={{background:'rgba(224,82,82,0.1)',color:'var(--danger)',border:'1px solid var(--danger)'}} onClick={() => updateStatus(b._id, 'cancelled')} id={`cancel-${b._id}`}>Cancel</button>
+                      {b.status !== 'Cancelled' && (
+                        <button className="btn btn-sm" style={{background:'rgba(224,82,82,0.1)',color:'var(--danger)',border:'1px solid var(--danger)'}} onClick={() => updateStatus(b._id, 'Cancelled')} id={`cancel-${b._id}`}>Cancel</button>
                       )}
                       <button className="btn btn-danger btn-sm" onClick={() => handleDelete(b._id)} id={`delete-booking-${b._id}`}><FiTrash2 /></button>
                     </div>
