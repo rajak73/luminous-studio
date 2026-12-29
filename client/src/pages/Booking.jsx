@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { FiUser, FiMail, FiPhone, FiCalendar, FiFileText, FiCheck, FiArrowRight, FiMessageCircle } from 'react-icons/fi';
 import { useCart } from '../context/CartContext';
 import api from '../api';
@@ -59,6 +61,7 @@ const Booking = () => {
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [booking, setBooking] = useState(null);
+  const [emailQueued, setEmailQueued] = useState(false);
   const [form, setForm] = useState({
     customerName: '', email: '', phone: '',
     eventDate: '', eventType: '', notes: ''
@@ -84,7 +87,7 @@ const Booking = () => {
     if (step === 0) {
       if (!form.customerName.trim()) errs.customerName = 'Name is required';
       if (!form.email.trim() || !/\S+@\S+\.\S+/.test(form.email)) errs.email = 'Valid email required';
-      if (!form.phone.trim() || form.phone.length < 10) errs.phone = 'Valid phone required';
+      if (!/^(\+?91)?[6-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, ''))) errs.phone = 'Enter a valid 10-digit mobile number';
     }
     if (step === 1) {
       if (!form.eventDate) {
@@ -115,9 +118,10 @@ const Booking = () => {
       };
       const { data } = await api.post('/bookings', payload);
       setBooking(data.booking);
+      setEmailQueued(data.emailQueued);
       clearCart();
     } catch (err) {
-      alert(err.response?.data?.message || 'Booking failed. Please try again.');
+      toast.error(err.response?.data?.message || 'Booking failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -128,7 +132,7 @@ const Booking = () => {
     let waLink = null;
     if (settings?.whatsappNumber) {
       const servicesStr = booking.services?.map(s => s.name).join(', ') || 'None';
-      const msg = `Hello Luminos Studio, I have submitted a booking request.
+      const msg = `Hello Luminos Studio, I have submitted a booking request (Ref: ${booking.bookingReference}).
 
 Name: ${booking.customerName}
 Email: ${booking.email}
@@ -147,13 +151,13 @@ Please confirm availability.`;
         <div className="container section" style={{ maxWidth: '640px' }}>
           <div className="booking__success animate-fade-in-scale">
             <div className="booking__success-icon"><FiCheck /></div>
-            <h2 className="display-sm">Booking <span className="text-gold">Confirmed!</span></h2>
-            <p className="text-silver" style={{ marginBottom: '20px' }}>Thank you, <strong className="text-cream">{booking.customerName}</strong>! Your booking has been received. We'll contact you within 24 hours.</p>
+            <h2 className="display-sm">Request <span className="text-gold">Received</span></h2>
+            <p className="text-silver" style={{ marginBottom: '20px' }}>Thank you, <strong className="text-cream">{booking.customerName}</strong>! We'll call or WhatsApp you within 24 hours to confirm your date.</p>
             
             <div className="booking__ref card">
               <div className="booking__ref-label">Your Booking Reference</div>
               <div className="booking__ref-code text-gold font-heading">{booking.bookingReference}</div>
-              <div className="booking__ref-note text-silver">A confirmation email has been sent to {booking.email}</div>
+              {emailQueued && <div className="booking__ref-note text-silver">We're emailing a copy to {booking.email}</div>}
             </div>
 
             {/* Event Countdown */}
@@ -161,7 +165,7 @@ Please confirm availability.`;
 
             {waLink && (
               <div style={{ marginTop: '32px', textAlign: 'center' }}>
-                <a href={waLink} target="_blank" rel="noopener noreferrer" className="btn btn-outline-gold btn-lg">
+                <a href={waLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-lg">
                   <FiMessageCircle /> Send Booking Details on WhatsApp
                 </a>
               </div>
@@ -289,7 +293,7 @@ Please confirm availability.`;
               )}
               {step === 2 && (
                 <button className="btn btn-primary" onClick={submit} disabled={loading} id="confirm-booking">
-                  {loading ? 'Processing...' : 'Confirm Booking'} {!loading && <FiCheck />}
+                  {loading ? 'Sending...' : 'Send Booking Request'} {!loading && <FiCheck />}
                 </button>
               )}
             </div>
@@ -299,7 +303,7 @@ Please confirm availability.`;
           <div className="booking__sidebar card">
             <h4 className="booking__sidebar-title">Selected Services</h4>
             {items.length === 0 ? (
-              <p className="text-silver" style={{fontSize:'0.875rem'}}>No services selected. <a href="/services" className="text-gold">Browse services</a></p>
+              <p className="text-silver" style={{fontSize:'0.875rem'}}>No services selected. <Link to="/services" className="text-gold">Browse services</Link></p>
             ) : (
               <ul className="booking__sidebar-items">
                 {items.map(item => (
